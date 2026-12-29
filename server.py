@@ -34,6 +34,11 @@ def translate(filename, data, mime):
     up = call("POST", "/files", body, f"multipart/form-data; boundary={boundary}")
     file_id = up.get("id") or up.get("file_id") or (up.get("file") or {}).get("id")
     if not file_id: raise RuntimeError(f"upload returned no file id: {list(up)[:8]}")
+    for _ in range(30):  # file must finish processing before a job can use it (409 file_not_ready)
+        f = call("GET", f"/files/{file_id}")
+        if f.get("status") in ("ready", "completed", "succeeded", "done"): break
+        if f.get("status") in ("failed", "error", "cancelled"): raise RuntimeError("file processing failed")
+        time.sleep(2)
     job = call("POST", "/sign/translations", json.dumps({
         "input": {"file_id": file_id},
         "model": "iris.5.glance", "language": "en"}).encode())
