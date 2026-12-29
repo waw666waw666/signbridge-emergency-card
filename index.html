@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SignBridge Emergency Card — IRIS 5</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#0b1220;color:#e8eefc}
+main{max-width:880px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:34px;margin:8px 0}.sub{color:#9fb0d0}
+.card{background:#131e33;border:1px solid #24365c;border-radius:16px;padding:20px;margin:18px 0}
+#result{font-size:44px;line-height:1.25;font-weight:700;min-height:110px}
+button{background:#2f6bff;color:#fff;border:0;border-radius:10px;padding:12px 18px;font-size:16px;cursor:pointer;margin:4px}
+button.ghost{background:#1c2b47}button:focus-visible,input:focus-visible{outline:3px solid #ffd166;outline-offset:2px}button:disabled{opacity:.55;cursor:wait}.phrase{background:#1c2b47}
+#status{color:#9fb0d0;min-height:24px}video{max-width:100%;border-radius:12px;margin-top:12px}
+small{color:#7d8fb3}
+</style></head><body><main>
+<p class="sub">Powered by Sign-Speak IRIS 5 (iris.5.glance)</p>
+<h1>SignBridge Emergency Card</h1>
+<p class="sub">For Deaf patients and front-desk staff: sign to the camera or upload a clip, get big readable text, then tap to speak it aloud. No account, no typing.</p>
+
+<div class="card">
+<h2>1. Sign it</h2>
+<input type="file" id="file" aria-label="Choose a signing video clip" accept="video/mp4,video/quicktime,video/webm,video/avi">
+<button id="go">Translate my signing</button>
+<button class="ghost" id="demo">Try demo result</button>
+<div id="status" role="status" aria-live="polite"></div><video id="preview" controls hidden></video>
+</div>
+
+<div class="card">
+<h2>2. Show / speak it</h2>
+<div id="result" aria-live="polite" tabindex="-1">Your translation will appear here, big enough to show across a counter.</div>
+<button id="speak">🔊 Speak aloud</button>
+<button class="ghost" id="copy">Copy text</button>
+</div>
+
+<div class="card">
+<h2>3. No time to sign? Tap a card</h2>
+<div id="phrases"></div>
+</div>
+<small>Prototype for the Sign-Speak IRIS 5 Hackathon. Video is sent to the Sign-Speak API for translation; the API key stays on the server, never in this page.</small>
+</main><script>
+const $=id=>document.getElementById(id);
+const phrases=["I need help, please.","I am Deaf. Please write it down.","I have chest pain.","I am allergic to penicillin.","Please call an interpreter.","Where is the emergency room?","I need my medication.","Thank you."];
+phrases.forEach(p=>{const b=document.createElement('button');b.className='phrase';b.textContent=p;b.onclick=()=>show(p);$('phrases').appendChild(b)});
+function show(t){$('result').textContent=t}
+$('speak').onclick=()=>speechSynthesis.speak(new SpeechSynthesisUtterance($('result').textContent));
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('result').textContent);$('status').textContent='Copied.'}catch(e){$('status').textContent='Copy not available here — show the big text instead.'}};
+$('demo').onclick=()=>{$('status').textContent='Demo mode (sample output, not a live translation).';show('I need help, please. I have chest pain.')};
+$('file').onchange=e=>{const f=e.target.files[0];if(f){$('preview').src=URL.createObjectURL(f);$('preview').hidden=false}};
+$('go').onclick=async()=>{
+ const f=$('file').files[0]; if(!f){$('status').textContent='Choose a signing video first (mp4/mov/webm/avi).';return}
+ if(f.size>50*1024*1024){$('status').textContent='That clip is over 50 MB — please trim it shorter.';return}
+ $('go').disabled=true;
+ $('status').textContent='Uploading and translating with IRIS 5…';
+ try{
+  const fd=new FormData(); fd.append('file',f);
+  const r=await fetch('/api/translate',{method:'POST',body:fd});
+  const j=await r.json();
+  if(!r.ok) throw new Error(j.error||r.status);
+  show(j.text||'No signing detected in that clip — try again, facing the camera.'); $('status').textContent='Done.';
+ }catch(e){$('status').textContent='Translation failed: '+e.message+' — tap a card below instead.'}finally{$('go').disabled=false;$('result').focus()}
+};
+</script></body></html>
